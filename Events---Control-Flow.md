@@ -1,0 +1,1 @@
+This is a rough overview of the events emitted to Redux:
