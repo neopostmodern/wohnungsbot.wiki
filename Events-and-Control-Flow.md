@@ -42,8 +42,9 @@ Then (still in `app/middleware/bot.js`) after waiting 20 seconds it calls `launc
 ```
 { type: 'LAUNCH_NEXT_TASK', payload: null }
 ```
+(*after* it has passed `app/middleware/scheduler.js` this is processed by `app/reducers/scheduler.js` and stores a flag that an operation is currently running)
 #### 4
-This gets picked up `app/middleware/scheduler.js` which ensures no other action is currently running (if there is, it discards the request) which will access (without removing yet) an element from the queue (if available) and call the thunk `navigateToFlatPage` (`app/actions/bot.js`) 
+This gets picked up `app/middleware/scheduler.js` which ensures no other action is currently running (if there is, it discards the request, emitting `noop` instead) which will access (without removing yet) an element from the queue (if available) and call the thunk `navigateToFlatPage` (`app/actions/bot.js`) 
 #### 4.1 
 `navigateToFlatPage` (in `app/actions/bot.js`) starts by calling `setBotIsActing(true)`
 ```js
@@ -63,8 +64,40 @@ The web page loads and (as discussed above) when ready Electron emits and event 
       id: '113161785',
       ...
 ```
-
+(this is added to the existing data, processed by `app/reducers/data.js`)
+#### 4.2.2
+And next `app/middlware/bot.js` calls `refreshVerdicts` (just as above)
+```js
+{ type: 'REFRESH_VERDICTS', payload: null }
+```
 #### 4.3
+As above, this gets picked up by `app/middleware/data.js` which theoretically re-processes *all* verdicts, but due to caching only emits one new verdict (note the scope `COMPLETE`)
+```js
+{
+  type: 'SET_VERDICT',
+  payload: '{"flatId":"113161785","verdict":{"flatId":"113161785","configurationHash":562203261,"scope":"COMPLETE","result":true,"reasons":[{"reason":"...
+}
+```
+#### 4.3.1 
+This verdict is picked up `app/middleware/bot.js` again and because this time `verdict.action === FLAT_ACTION.APPLY` it calls the thunk `generateApplicationTextAndSubmit`
+
+#### 4.3.2
+`generateApplicationTextAndSubmit` in `app/actions/application.js`  
+*The application itself, not discussed*  
+It eventually calls the thunk `markApplicationComplete`
+
+#### 4.3.3
+`markApplicationComplete` in `app/actions/application.js` calls `returnToSearchPage`, `setBotIsActing(false)`, and `taskFinished` 
+```js
+{ type: TASK_FINISHED, payload: null }
+```
+Which is processed by `app/reducers/scheduler.js` to be stored, relevant for `app/middlware/scheduler.js` which will check if a task is already running
+
+#### 4.3.3.1
+Because we navigate back to the search URL a ready event will be kicked off, re-starting the loop at [step 2](#2)
+
+
+#### 4.4
 After this finished (it was a thunk!) `app/middleware/scheduler.js` removes the element from the queue `popFlatFromQueue`
 ```js
 { type: 'POP_FLAT_FROM_QUEUE', payload: { flatId: '113161785' } }
